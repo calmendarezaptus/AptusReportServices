@@ -44,6 +44,54 @@ export function validateLedes(prebillId, query = {}) {
     return params;
 }
 
+// Filtros de /wip e /ingresos (GET /reportes de ReportesSandbox los describe). Lo que no está aquí no se
+// reenvía. Las listas aceptan varios valores separados por coma; ReportesSandbox decide si los admite.
+const TEXTO = /^[^\u0000-\u001f<>]{1,120}$/u;
+const lista = valores => ({ tipo: 'lista', valores });
+export const FILTROS = {
+    wip: {
+        desde: { tipo: 'fecha' }, hasta: { tipo: 'fecha' },
+        cliente_id: { tipo: 'id' }, proyecto_id: { tipo: 'id' }, abogado_id: { tipo: 'id' },
+        responsable: { tipo: 'texto' },
+        moneda: lista(['MXN', 'USD', 'EUR']),
+        estado: lista(['sin_liberar', 'liberado', 'en_prebill', 'sin_facturar', 'facturado', 'pendiente']),
+        tipo: lista(['tiempo', 'gasto', 'fijo']),
+        origen: lista(['aptus', 'books']),
+        forzar: { tipo: 'bandera' },
+    },
+    ingresos: {
+        desde: { tipo: 'fecha' }, hasta: { tipo: 'fecha' },
+        cliente_id: { tipo: 'id' }, abogado_id: { tipo: 'id' },
+        responsable: { tipo: 'texto' }, abogado: { tipo: 'texto' },
+        moneda: lista(['MXN', 'USD', 'EUR']),
+        sin_desglose: lista(['solo', 'excluir']),
+        concepto: lista(['honorarios', 'todos']),
+        forzar: { tipo: 'bandera' },
+    },
+};
+
+export function validateFiltros(reporte, query = {}) {
+    const params = {};
+    for (const [name, def] of Object.entries(FILTROS[reporte])) {
+        const value = query[name];
+        if (value === undefined || value === '') continue;
+        if (typeof value !== 'string') throw badRequest(`Filtro inválido: ${name}.`);
+        const ok = def.tipo === 'fecha' ? isFecha(value)
+            : def.tipo === 'id' ? isId(value)
+            : def.tipo === 'texto' ? TEXTO.test(value.trim())
+            : def.tipo === 'bandera' ? value === '1'
+            : value.split(',').every(v => def.valores.includes(v));
+        if (!ok) throw badRequest(def.tipo === 'fecha' ? `Fecha inválida (${name}): usa AAAA-MM-DD.` : `Filtro inválido: ${name}.`);
+        params[name] = def.tipo === 'texto' ? value.trim() : value;
+    }
+    if (params.desde && params.hasta && params.desde > params.hasta) throw badRequest('La fecha inicial es posterior a la final.');
+    return params;
+}
+
+// ReportesSandbox espera como máximo 15 s; sin copia responde 202 { listo: false } y la pantalla vuelve a
+// consultar. 25 s deja margen dentro de los 30 s de Catalyst.
+const REPORTE_TIMEOUT = 25000;
+
 export default class ReporteService {
     constructor(organizationId, { client = null, req = null } = {}) {
         if (!isId(organizationId)) throw badRequest('Organización inválida.');
@@ -52,6 +100,18 @@ export default class ReporteService {
 
     estadoCuenta(query) {
         return this.api.request('get', '/formatos/estado-cuenta', { params: validateEstadoCuenta(query), stage: 'estado_cuenta' });
+    }
+
+    catalogo() {
+        return this.api.request('get', '/reportes', { stage: 'reportes', timeout: REPORTE_TIMEOUT });
+    }
+
+    wip(query) {
+        return this.api.request('get', '/wip', { params: validateFiltros('wip', query), stage: 'wip', timeout: REPORTE_TIMEOUT });
+    }
+
+    ingresos(query) {
+        return this.api.request('get', '/ingresos', { params: validateFiltros('ingresos', query), stage: 'ingresos', timeout: REPORTE_TIMEOUT });
     }
 
     ledes(prebillId, query) {

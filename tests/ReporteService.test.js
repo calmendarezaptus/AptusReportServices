@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import ReporteService, { isFecha, validateEstadoCuenta, validateLedes } from '../services/ReporteService.js';
+import ReporteService, { isFecha, validateEstadoCuenta, validateFiltros, validateLedes } from '../services/ReporteService.js';
 
 test('isFecha: solo fechas reales AAAA-MM-DD', () => {
     assert.equal(isFecha('2026-11-14'), true);
@@ -36,4 +36,26 @@ test('ReporteService: solo GET a las rutas de formatos, con los parámetros limp
         ['get', '/formatos/ledes/3', { salida: 'json' }],
     ]);
     assert.throws(() => new ReporteService('abc', { client }), /Organización/);
+});
+
+test('validateFiltros: solo los filtros conocidos, con su tipo', () => {
+    assert.deepEqual(validateFiltros('wip', { estado: 'pendiente', tipo: 'tiempo,gasto', responsable: '  José Pérez ', cliente_id: '446794000018976769', otro: 'x', token: 'y' }),
+        { estado: 'pendiente', tipo: 'tiempo,gasto', responsable: 'José Pérez', cliente_id: '446794000018976769' });
+    assert.throws(() => validateFiltros('wip', { estado: 'pendiente,borrador' }), /estado/);
+    assert.throws(() => validateFiltros('wip', { proyecto_id: '1.5' }), /proyecto_id/);
+    assert.throws(() => validateFiltros('wip', { responsable: '<script>' }), /responsable/);
+    assert.throws(() => validateFiltros('wip', { forzar: 'true' }), /forzar/);
+    assert.throws(() => validateFiltros('ingresos', { sin_desglose: 'todos' }), /sin_desglose/);
+    assert.throws(() => validateFiltros('ingresos', { desde: '2026-11-02', hasta: '2026-11-01' }), /posterior/);
+    assert.deepEqual(validateFiltros('ingresos', { desde: '2020-01-01', hasta: '2022-12-31', concepto: 'todos', forzar: '1' }),
+        { desde: '2020-01-01', hasta: '2022-12-31', concepto: 'todos', forzar: '1' });
+});
+
+test('ReporteService: reportes con 25 s de espera', async () => {
+    const calls = [];
+    const s = new ReporteService('636939444', { client: { request: async (...a) => { calls.push(a); return { listo: false } } } });
+    assert.deepEqual(await s.wip({ estado: 'pendiente' }), { listo: false });
+    await s.ingresos({});
+    await s.catalogo();
+    assert.deepEqual(calls.map(c => [c[1], c[2].params ?? {}, c[2].timeout]), [['/wip', { estado: 'pendiente' }, 25000], ['/ingresos', {}, 25000], ['/reportes', {}, 25000]]);
 });

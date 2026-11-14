@@ -19,13 +19,16 @@ const route = (internalMessage, handler) => async (req, res) => {
 };
 const reportes = req => new ReporteService(req.params.organizationId, { req });
 
+// ── Reportes (WIP e ingresos). Sin copia en ReportesSandbox responden { listo: false }: volver a consultar ──
+app.get('/:organizationId/reportes', route('Error interno consultando los reportes.', req => reportes(req).catalogo()));
+app.get('/:organizationId/wip', route('Error interno consultando el WIP.', req => reportes(req).wip(req.query)));
+app.get('/:organizationId/ingresos', route('Error interno consultando los ingresos.', req => reportes(req).ingresos(req.query)));
+
 // ── Cobranza ─────────────────────────────────────────────────────────────────
 app.get('/:organizationId/estado-cuenta', route('Error interno consultando el estado de cuenta.', req => reportes(req).estadoCuenta(req.query)));
 app.get('/:organizationId/ledes/:prebillId', route('Error interno armando el LEDES.', req => reportes(req).ledes(req.params.prebillId, req.query)));
 
 // ── Lecturas permitidas (GET /:organizationId/<catalogo>) y filtros que se reenvían ──
-// WIP e ingresos se agregan cuando ReportesSandbox publique sus rutas JSON
-// (docs/PROMPT_REPORTES_SANDBOX_REPORTES.md).
 export const CATALOGS = {
     clientes: [],
     'facturas-cfdi': ['forzar'],
