@@ -49,6 +49,10 @@ test('validateFiltros: solo los filtros conocidos, con su tipo', () => {
     assert.throws(() => validateFiltros('ingresos', { desde: '2026-11-02', hasta: '2026-11-01' }), /posterior/);
     assert.deepEqual(validateFiltros('ingresos', { desde: '2020-01-01', hasta: '2022-12-31', concepto: 'todos', forzar: '1' }),
         { desde: '2020-01-01', hasta: '2022-12-31', concepto: 'todos', forzar: '1' });
+    // Monedas: cualquier código ISO de 3 letras (DOP en Ríos Legal); el servidor decide cuáles tiene el despacho.
+    assert.deepEqual(validateFiltros('wip', { moneda: 'DOP,USD' }), { moneda: 'DOP,USD' });
+    assert.deepEqual(validateFiltros('ingresos', { moneda: 'MXN' }), { moneda: 'MXN' });
+    for (const m of ['dop', 'DOPX', 'MX', 'USD,', 'US$']) assert.throws(() => validateFiltros('wip', { moneda: m }), /moneda/, m);
 });
 
 test('ReporteService: reportes con 25 s de espera', async () => {
