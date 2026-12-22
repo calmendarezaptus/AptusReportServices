@@ -48,12 +48,14 @@ export function validateLedes(prebillId, query = {}) {
 // reenvía. Las listas aceptan varios valores separados por coma; ReportesSandbox decide si los admite.
 const TEXTO = /^[^\u0000-\u001f<>]{1,120}$/u;
 const lista = valores => ({ tipo: 'lista', valores });
+// Monedas: cualquier código ISO de 3 letras (DOP en Ríos Legal); el servidor decide cuáles tiene el despacho.
+const monedas = { tipo: 'monedas' };
 export const FILTROS = {
     wip: {
         desde: { tipo: 'fecha' }, hasta: { tipo: 'fecha' },
         cliente_id: { tipo: 'id' }, proyecto_id: { tipo: 'id' }, abogado_id: { tipo: 'id' },
         responsable: { tipo: 'texto' },
-        moneda: lista(['MXN', 'USD', 'EUR']),
+        moneda: monedas,
         estado: lista(['sin_liberar', 'liberado', 'en_prebill', 'sin_facturar', 'facturado', 'pendiente']),
         tipo: lista(['tiempo', 'gasto', 'fijo']),
         origen: lista(['aptus', 'books']),
@@ -63,7 +65,7 @@ export const FILTROS = {
         desde: { tipo: 'fecha' }, hasta: { tipo: 'fecha' },
         cliente_id: { tipo: 'id' }, abogado_id: { tipo: 'id' },
         responsable: { tipo: 'texto' }, abogado: { tipo: 'texto' },
-        moneda: lista(['MXN', 'USD', 'EUR']),
+        moneda: monedas,
         sin_desglose: lista(['solo', 'excluir']),
         concepto: lista(['honorarios', 'todos']),
         forzar: { tipo: 'bandera' },
@@ -80,6 +82,7 @@ export function validateFiltros(reporte, query = {}) {
             : def.tipo === 'id' ? isId(value)
             : def.tipo === 'texto' ? TEXTO.test(value.trim())
             : def.tipo === 'bandera' ? value === '1'
+            : def.tipo === 'monedas' ? value.split(',').every(v => /^[A-Z]{3}$/.test(v))
             : value.split(',').every(v => def.valores.includes(v));
         if (!ok) throw badRequest(def.tipo === 'fecha' ? `Fecha inválida (${name}): usa AAAA-MM-DD.` : `Filtro inválido: ${name}.`);
         params[name] = def.tipo === 'texto' ? value.trim() : value;
